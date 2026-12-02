@@ -26,19 +26,20 @@ app.get('/api/juegos', (req, res) => {
 })
 
 app.get('/api/juegos/:id', (req, res) => {
-    const id = req.params.id
+    const id = Number(req.params.id)
     const juego = juegos.find(j => j.id === id)
 
     if (!juego) {
-        res.status(404).json({ error: 'Juego no encontrado' })
+        return res.status(404).json({ error: 'Juego no encontrado' })
     }
 
     res.json(juego)
 })
 
 app.post('/api/juegos', (req, res) => {
+    const ultimoId = juegos.length > 0 ? juegos[juegos.length - 1].id : 0
     const nuevoJuego = {
-        id: juegos.length + 1,
+        id: ultimoId + 1,
         titulo: req.body.titulo,
         desarrollador: req.body.desarrollador,
         anio: req.body.anio,
@@ -60,7 +61,7 @@ app.put('/api/juegos/:id', (req, res) => {
     const index = juegos.findIndex(j => j.id === id)
 
     if (index === -1) {
-        res.status(404).json({ error: 'Juego no encontrado' })
+        return res.status(404).json({ error: 'Juego no encontrado' })
     }
 
     juegos[index] = {
@@ -69,7 +70,9 @@ app.put('/api/juegos/:id', (req, res) => {
         desarrollador: req.body.desarrollador || juegos[index].desarrollador,
         anio: req.body.anio || juegos[index].anio,
         genero: req.body.genero || juegos[index].genero,
-        precio: req.body.precio || juegos[index].precio
+        precio: req.body.precio || juegos[index].precio,
+        retirado: juegos[index].retirado,
+        copiasVendidas: juegos[index].copiasVendidas
     }
 
     fs.writeFileSync('./BBDD/juegos.json', JSON.stringify(juegos, null, 2))
@@ -121,18 +124,15 @@ app.get('/api/compras', (req, res) => {
 
 app.get('/api/compras/:titulo', (req, res) => {
     const titulo = req.params.titulo
-    const juego = compras.some(j => j.titulo === titulo)
-    const compra = compras.find(c => c.juegoId === juego.id)
-
+    const juego = juegos.find(j => j.titulo === titulo)
+    
     if (!juego) {
         return res.status(404).json({ error: 'Juego no encontrado'})
     }
 
-    if (!compra && juego) {
-        return res.status(404).json({})
-    }
+    const comprasJuego = compras.filter(c => c.juegoId === juego.id)
 
-    res.json(compra)
+    res.json(comprasJuego)
 })
 
 app.post('/api/compras', (req, res) => {
@@ -145,14 +145,14 @@ app.post('/api/compras', (req, res) => {
     }
 
     if (compras.some(c => c.estado === "Activa" && c.juegoId === req.body.juegoId && c.usuario === req.body.usuario)) {
-        return res.status(409).json({ error: 'El usuario ya tiene uan compra en estado Activa del juego'})
+        return res.status(409).json({ error: 'El usuario ya tiene una compra en estado Activa del juego'})
     }
     
     const nuevaCompra = {
         codigo: 'C' + String(compras.length + 1).padStart(3, '0'),
         juegoId: req.body.juegoId,
         usuario: req.body.usuario,
-        fecha: new Date(),
+        fecha: req.body.fecha,
         estado: 'Activa'
     }
 
@@ -172,16 +172,17 @@ app.post('/api/compras', (req, res) => {
 app.put('/api/compras/:codigo/reembolsar', (req, res) => {
     const codigo = req.params.codigo
     const index = compras.findIndex(c => c.codigo === codigo)
-    const indexJuego = juegos.findIndex(j => j.id === compras[index].juegoId)
-
+    
     if (index === -1) {
         return res.status(404).json({ error: 'Compra no existe' })
     }
-
+    
     if (compras[index].estado === 'Reembolsada') {
         return res.status(409).json({ error: 'La compra ya esta reembolsada' })
     }
 
+    const indexJuego = juegos.findIndex(j => j.id === compras[index].juegoId)
+    
     compras[index].estado = 'Reembolsada'
 
     juegos[indexJuego].copiasVendidas = juegos[indexJuego].copiasVendidas - 1
@@ -189,7 +190,7 @@ app.put('/api/compras/:codigo/reembolsar', (req, res) => {
     fs.writeFileSync('./BBDD/compras.json', JSON.stringify(compras, null, 2))
     fs.writeFileSync('./BBDD/juegos.json', JSON.stringify(juegos, null, 2))
 
-    res.json({ mensaje: 'Reembolsado correctamente' })
+    res.json(compras[index])
 })
 
 
